@@ -17,6 +17,8 @@ def master_creation(cluster: Dict[str, Any], master_path: str, count: int) -> Di
         "confidence": cluster.get("confidence", "medium"),
         "affected_sources": cluster["members"],
         "evidence": cluster.get("reason", ""),
+        "status": "PROPOSED",
+        "note": "",
     }
 
 
@@ -29,6 +31,8 @@ def reconciliation(signal: SkillSignal, package_path: str) -> Dict[str, Any]:
         "confidence": "medium",
         "affected_sources": [signal.source_dir],
         "evidence": "Name or directory matches an existing canonical skill",
+        "status": "PROPOSED",
+        "note": "",
     }
 
 
@@ -42,4 +46,6 @@ def split_boundary(cluster: Dict[str, Any], signal: SkillSignal) -> Dict[str, An
         "confidence": "low",
         "affected_sources": [signal.source_dir],
         "evidence": {"body_lines": len(signal.body.splitlines()), "candidate_facets": facets},
+        "status": "PROPOSED",
+        "note": "",
     }

@@ -132,6 +132,7 @@ def build_batch_plan(inventory: Dict[str, Any], intake: Path, library: Optional[
 
     plan = {
         "version": "1.0",
+        "status": "PROPOSED",
         "intake": str(intake),
         "strategy": choose_batch_strategy(clusters),
         "summary": {
