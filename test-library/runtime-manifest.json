@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "skills": {
+    "figma-tokens": {
+      "canonical_path": "data-and-ai/figma-tokens",
+      "category": "data-and-ai",
+      "subcategory": "",
+      "role": "independent_capability",
+      "source": "/Users/garystringham/.local/share/kilo/worktree-pool/skills-library-d71021b5012d/automatic-platypus/test-intake/figma-tokens"
+    },
+    "mcp-builder-v2": {
+      "canonical_path": "data-and-ai/mcp-builder-v2",
+      "category": "data-and-ai",
+      "subcategory": "",
+      "role": "independent_capability",
+      "source": "/Users/garystringham/.local/share/kilo/worktree-pool/skills-library-d71021b5012d/automatic-platypus/test-intake/mcp-builder-v2"
+    },
+    "postgres-optimize": {
+      "canonical_path": "data-and-ai/postgres-optimize",
+      "category": "data-and-ai",
+      "subcategory": "",
+      "role": "independent_capability",
+      "source": "/Users/garystringham/.local/share/kilo/worktree-pool/skills-library-d71021b5012d/automatic-platypus/test-intake/postgres-optimize"
+    }
+  }
+}

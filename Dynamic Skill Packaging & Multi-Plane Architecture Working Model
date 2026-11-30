@@ -1,0 +1,926 @@
+# Dynamic Skill Packaging & Multi-Plane Architecture Working Model
+## A Technical Blueprint for Decoupling Canonical Physical Storage from Runtime Project Materialization
+
+Across the evolution of the agent skills catalog, a fundamental structural friction emerged between repository organization and operational execution. The original catalog architecture attempted to solve two opposing requirements with a single directory tree: establishing an authoritative filesystem location for every skill while simultaneously providing intuitive discovery and packaging for agent runtime environments. When capabilities naturally crossed multiple professional disciplines—most prominently demonstrated by the Figma ecosystem—this single-axis hierarchy broke down, scattering related tools across unrelated directories and forcing maintainers to choose between broken domain taxonomy and manual, error-prone project deployment.
+
+This working model translates the foundational architectural dialogues recorded in project reviews into an authoritative, production-grade technical specification. By synthesizing the principles codified in Architecture Decision Records 000 through 005, the Semantic Object Model, and operational tooling specifications, this document establishes a comprehensive framework for dynamic skill packaging. The architecture decouples canonical ownership from runtime projection by unifying a hybrid physical layout with a registry-driven discovery graph, structured frontmatter metadata, and deterministic dependency materialization.
+
+---
+
+## 1. Foundational Architectural Tension: Physical Taxonomy vs. Project Runtime
+
+The central architectural insight underpinning this working model is the formal separation of two orthogonal questions that were historically conflated within the library:
+
+1. **The Canonical Storage Question:** Where does a given skill package canonically reside for maintenance, code ownership, and provenance?
+2. **The Project Runtime Question:** Which skills must travel together to fulfill a specific user objective or project context?
+
+When an architecture relies entirely on physical filesystem folders to answer both questions, it encounters unavoidable structural failure modes. In an outcome-only functional hierarchy, every skill must be categorized by its primary user goal. A skill that automates design tokens is placed under design systems, while a skill that translates those same tokens into React components is placed under frontend development. While this satisfies pure outcome categorization, it fractures the platform ecosystem. Developers maintaining the underlying platform tools must hunt through multiple disparate domain folders to update shared authentication primitives, CLI shims, or upstream API changes.
+
+Conversely, organizing the filesystem strictly by vendor or platform creates an equally severe failure mode. Vendor-first folder hierarchies hollow out general domain disciplines, transforming functional categories into an ungoverned collection of branded silos. Furthermore, developers working on a domain objective—such as conversion rate optimization or web accessibility—are forced to navigate platform-specific directories even when their task is conceptually vendor-neutral.
+
+The comparative operational dynamics between the storage plane and runtime plane are summarized below:
+
+| Dimension | Storage Plane (Physical Repository) | Runtime Plane (Dynamic Project Packaging) |
+| :--- | :--- | :--- |
+| **Core Question** | Where does the skill package canonically reside? | Which skills travel together for a task? |
+| **Primary Organizing Axis** | Professional discipline and platform hubs | Project briefs, composite groups, and task profiles |
+| **Ownership Invariant** | Strictly singular canonical ownership per ID | Non-exclusive; skills appear in multiple bundles |
+| **Governance Boundary** | Managed via Git, pull requests, and code owners | Managed via deterministic manifests and lockfiles |
+| **Identifier Scheme** | Path-independent coordinate: `urn:skill:<scope>:<slug>` | Disambiguated runtime names via 6-stage ladder |
+| **Composition Unit** | Isolated package with internal references/ | Transitive closure: dependencies + base primitives |
+
+To resolve this conflict permanently, the architecture transitions to a dual-plane paradigm. Physical repository storage is optimized strictly for governance, security boundaries, and singular code ownership. Discovery, bundling, and runtime deployment are elevated to a dynamic, registry-driven execution plane where multi-view projections assemble task-specific packages without physically duplicating files on disk.
+
+---
+
+## 2. The Figma Case Study: Anatomy of a Cross-Cutting Capability Family
+
+The concrete catalyst for this architectural transition was the systematic analysis of the Figma tool suite across the catalog. The living semantic census identified fourteen validated canonical Figma packages. When analyzed against a rigid single-axis directory hierarchy, Figma exposed the impossibility of outcome-only categorization because its tools inherently span three distinct subcategories across two top-level domains:
+
+* **Design and Experience / Design Systems:** Eleven packages, including core canvas manipulation (`figma-use`), canvas generation (`figma-create-new-file`), component library generation (`figma-generate-library`), and design-token code-linking (`figma-code-connect`).
+* **Design and Experience / Motion and Graphics:** Two packages, specializing in prototype animation curves and UI motion choreographies (`figma-use-motion`, `figma-implement-motion`).
+* **Development / Fullstack & Frontend:** One package, executing automated design-to-code translation and developer handoff (`figma-design-to-code`).
+
+### The Failure of Pure Physical Aggregation
+If an engineer attempts to solve project packaging by moving all fourteen Figma skills into a single physical folder under tools and platforms, the functional taxonomy is damaged. General frontend developers who use Penpot, Sketch, or pure CSS lose access to standardized design token principles because the design-system domain was cannibalized by a vendor directory. 
+
+Conversely, leaving the skills physically dispersed across design systems, motion graphics, and fullstack development causes severe runtime assembly failures:
+
+* **Duplicated Authentication and Shims:** Multiple skills independently implement raw API calls, personal access token validation, and OAuth session handshakes, duplicating boilerplate across packages.
+* **Maintenance Fragility:** An upstream update to the Figma REST API or Plugin API requires discovering and editing code across multiple top-level categories.
+* **Deployment Complexity:** An autonomous agent assembling a Figma-centric project cannot simply point to a single directory. It must either pull the entire multi-gigabyte library or manually cherry-pick fourteen leaf packages across disparate folders.
+
+The working model resolves this paradox by recognizing that Figma represents a first-class **Capability Family**. Universal platform primitives and connection shims reside in a centralized platform hub, while specific domain specializations remain resident within their functional categories, linked dynamically through explicit composition metadata.
+
+---
+
+## 3. The Four-Plane Architecture Model
+
+To operationalize dynamic skill packaging, the system separates catalog governance into four independent, non-interfering contract planes. This multi-plane separation ensures that semantic definitions, composition graphs, runtime execution rules, and lifecycle states can evolve without corrupting one another.
+
+### 1. The Semantic Plane
+The Semantic Plane defines the immutable identity, conceptual boundaries, and functional roles of catalog assets. Every skill package possesses an immutable Uniform Resource Name structured under Request for Comments 8141 as `urn:skill:<scope>:<slug>`. This identifier completely uncouples the skill from its transient disk path. If a skill moves from a fullstack development folder into a dedicated platform hub, its canonical identity remains unchanged, preserving all downstream references.
+
+Every catalog asset declares exactly one primary semantic role from ten standardized definitions:
+* **Capability:** A singular, atomic, reusable execution task possessing an independent functional purpose.
+* **Family:** A logical platform container grouping related capabilities sharing an operating context or API contract.
+* **Primitive:** A foundational, low-level execution building block (e.g., authentication, API tokens) designed exclusively for composition into higher-level workflows.
+* **Workflow:** An outcome-oriented orchestration sequence that composes multiple primitives, capabilities, or overlays using explicit dependency links.
+* **Overlay:** A domain-specific or surface-specific decoration that extends a base capability by injecting specialized instructions without duplicating the base workflow.
+* **Adapter:** A pure protocol or transport translation shim that binds a capability to a specific execution mechanism.
+* **Alias:** A lightweight compatibility redirect pointing directly to a canonical target.
+* **Semantic Group:** A curated, cross-cutting capability cluster spanning multiple domains for cohesive deployment.
+* **Reference:** Passive supporting documentation, static schemas, or guidelines stored in a skill's references directory.
+* **Generated Artifact:** Derived catalog files, router indexes, and manifests compiled deterministically from canonical source packages.
+
+### 2. The Composition Plane
+The Composition Plane governs how discrete skills assemble into operational graphs. Relationships are typed and directed, including prerequisite execution (`depends_on`), surface specialization (`extends`), workflow aggregation (`composed_of`), and protocol adaptation (`adapts`).
+
+The composition engine enforces non-negotiable graph invariants:
+* **DAG Acyclicity:** Dependency and composition graphs must remain strictly acyclic. Any circular dependency ($A \to B \to A$) immediately fails automated compilation.
+* **Single-Hop Overlay Limit:** An overlay must extend a base capability or workflow with a maximum depth of 1. Nested overlays ($A \text{ extends } B \text{ extends } C$) are strictly prohibited to prevent uncontrolled instruction drift.
+* **Single-Hop Alias Invariant:** Aliases must point directly to an active canonical capability. Chained redirects ($A \to B \to C$) are rejected.
+* **Human-in-the-Loop (HITL) Checkpoints:** Complex workflows define mandatory human approval nodes that cannot be collapsed or bypassed during graph compilation.
+
+### 3. The Execution Plane
+The Execution Plane bridges static capability definitions with live runtime constraints. It enforces security permissions, risk classifications (Low, Medium, High, Critical), side-effect boundaries (read-only, write, destructive, privileged), and environment boundaries (local workstation, container, enterprise runtime).
+
+Crucially, the Execution Plane formalizes the boundary between disk materialization and prompt loading:
+* **Availability Closure:** The complete transitive set of skill packages and support files that must exist on disk in the project workspace.
+* **Runtime Load Plan:** The dynamic, token-bounded prompt sequence injected into active model context for a specific task. Decoupling availability from loading ensures that materializing a composite workflow does not cause context-window exhaustion.
+
+### 4. The Lifecycle Plane
+The Lifecycle Plane manages version stability, compatibility contracts, and deprecation. Rather than forcing heavyweight Semantic Versioning on every minor documentation edit, the system enforces stable IDs, cryptographic content hashes, and structured lifecycle states (`active`, `deprecated`, `retired`). Breaking execution changes declare explicit version constraints, while historical provenance tracks every package back to immutable baseline audit ledgers.
+
+---
+
+## 4. Standardized Frontmatter Contract for Dynamic Metadata
+
+To enable automated catalog compilation and dynamic grouping without breaking third-party agent platforms, the repository enforces a strict two-tier YAML frontmatter contract.
+
+Early validation audits revealed a severe schema drift: strict portable validators rejected custom top-level YAML keys, while advanced catalog tools required rich relationship attributes. The solution establishes a **clean portable outer shell** containing only universally recognized fields, while nesting all advanced governance, discovery, and relationship attributes inside a structured `metadata` object.
+
+```yaml
+name: figma-generate-library
+description: "Build or update a professional-grade component library in Figma from design tokens. Use when creating component sets, establishing token-variable bindings, structuring design systems, or syncing styles."
+license: MIT
+metadata:
+  canonical_id: "figma:generate-library"
+  urn: "urn:skill:figma:generate-library"
+  role: "workflow"
+  applications:
+    - figma
+    - figjam
+  keywords:
+    - design-system
+    - components
+    - tokens
+    - variables
+    - auto-layout
+  tags:
+    - design
+    - design-systems
+    - frontend
+  applications_compatibility: "universal"
+  execution_provider:
+    default: "figma_plugin_api"
+    supported:
+      - name: "figma_plugin_api"
+        provider_type: "cli"
+        transport: "node"
+      - name: "figma_mcp"
+        provider_type: "mcp"
+        transport: "mcp"
+        server_name: "figma-dev"
+        tool_name: "create_component_set"
+  relationships:
+    depends_on:
+      - "figma:auth-session"
+      - "figma:design-tokens"
+    composed_of:
+      - "figma:create-frame"
+      - "figma:apply-variables"
+    extends: null
+    adapts: null
+    aliased_to: null
+  security:
+    risk: "medium"
+    side_effects: "write"
+    requires_approval: true
+```
+
+### Semantic Attribute Definitions
+* **`applications` (Array of Strings):** Explicit software platforms, services, or frameworks operated by the skill (e.g., `figma`, `react`, `github`, `webflow`, `n8n`). This field acts as the primary query target for dynamic grouping engines.
+* **`keywords` (Array of Strings):** Atomic discovery phrases extracted from prompt triggers, user intents, and domain terminology.
+* **`tags` (Array of Strings):** Broad categorical and architectural classifiers (e.g., `design`, `frontend`, `primitive`, `workflow`).
+* **`role` (Enum):** The formal semantic object role governing composition behavior.
+* **`execution_provider` (Object):** Declarations binding the skill to concrete execution transports (CLI commands, MCP servers, REST APIs) without duplicating the underlying business logic.
+* **`relationships` (Object):** The formal dependency graph coordinates (`depends_on`, `extends`, `composed_of`, `adapts`, `aliased_to`).
+
+---
+
+## 5. Deterministic Catalog Compilation and Multi-View Projections
+
+With frontmatter standardized across all active packages, catalog generation transitions from a manual documentation chore to an automated, deterministic compilation pipeline executed by the `CatalogCompiler` and `MultiViewProjector` modules.
+
+### The Inverted Search Index (`search-index.json`)
+To enable fast progressive disclosure without loading massive instruction packages into LLM context, `CatalogCompiler` compiles an inverted token index. It scans every skill's title, description, application tags, and keywords, mapping normalized stems directly to canonical URNs:
+
+```json
+{
+  "version": "1.0.0",
+  "generated_at": "2026-11-22T00:00:00Z",
+  "index": {
+    "figma": [
+      "urn:skill:figma:use",
+      "urn:skill:figma:generate-library",
+      "urn:skill:figma:design-to-code",
+      "urn:skill:figma:code-connect",
+      "urn:skill:figma:implement-motion"
+    ],
+    "design-token": [
+      "urn:skill:figma:generate-library",
+      "urn:skill:design-systems:design-token",
+      "urn:skill:frontend:tailwind-tokens"
+    ],
+    "pull-request": [
+      "urn:skill:github:create-pull-request",
+      "urn:skill:github:review-pull-request"
+    ]
+  }
+}
+```
+
+### The Four Canonical Discovery Views
+Rather than forcing agents to navigate a single filesystem tree, `MultiViewProjector` exposes four distinct lenses compiled from the same authoritative registry:
+
+1. **Functional Domain View (`views/functional-view.json`):** Hierarchical view structured by professional discipline (Domain $\to$ Category $\to$ Subcategory). Serves broad capability browsing and discipline-specific audits.
+2. **Platform Family View (`views/family-view.json`):** Ecosystem-centric view indexing qualified Tier 1 physical hubs (e.g., GitHub, Figma, Webflow, n8n) alongside Tier 2 virtual logical families (e.g., Supabase, Vercel). Serves platform integration specialists.
+3. **Semantic Group View (`views/semantic-group-view.json`):** Solution-oriented view aggregating cross-cutting capabilities into task-specific clusters (e.g., `git-automation`, `fullstack-auth`, `seo-campaign`). Serves workflow planners.
+4. **Execution Provider View (`views/provider-view.json`):** Transport protocol index grouping capabilities by required execution harness (MCP, CLI, Python script, browser runner). Serves agents verifying local environment tool availability.
+
+---
+
+## 6. Compositional Skill Grouping Architecture
+
+The critical missing link between catalog compilation and project deployment is the **Skill Grouping Engine**. While the filesystem answers where a skill lives, skill groups answer which capabilities belong together for a specific operational workflow.
+
+### The Source vs. Resolved Catalog Separation
+To keep maintenance lightweight and human-friendly while ensuring machine materialization is completely deterministic, the system splits group configuration into two files:
+
+1. **`config/skill-groups.json` (Curated Source of Intent):** Maintained by humans. Declares semantic clusters using skill names, application tags, and nested composite groups. Contains zero physical filesystem paths.
+2. **`library/skill-groups-catalog.json` (Resolved Runtime Catalog):** Compiled deterministically by the engine. Cross-references group intent against `skills-catalog.json`, resolving exact canonical paths, runtime directory names, and package roles.
+
+### Curated Group Definition (`config/skill-groups.json`)
+The human-authored configuration supports three complementary composition mechanisms:
+1. **Explicit Skills:** Specific standalone capabilities added by runtime name.
+2. **Nested Groups:** Reusable composite clusters enabling hierarchical composition without duplication.
+3. **Include Paths:** Whole canonical directory trees included with optional exclusion filters.
+
+```json
+{
+  "version": "1.0.0",
+  "groups": {
+    "figma-core": {
+      "name": "Figma Core Tools",
+      "description": "Essential Figma canvas, token, and library management capabilities.",
+      "match": {
+        "applications": ["figma"]
+      },
+      "skills": [
+        "figma-use",
+        "figma-create-new-file",
+        "figma-generate-library",
+        "figma-code-connect"
+      ]
+    },
+    "design-system-foundations": {
+      "name": "Design System Foundations",
+      "description": "Vendor-neutral token schemas, typography, color palettes, and component rubrics.",
+      "include_paths": [
+        "design-and-experience/design-systems"
+      ],
+      "exclude": [
+        "transilience-report-style",
+        "threat-modeling-expert"
+      ]
+    },
+    "figma-project": {
+      "name": "Figma Project Bundle",
+      "description": "Composite bundle providing everything needed for end-to-end Figma design system engineering.",
+      "groups": [
+        "figma-core",
+        "design-system-foundations"
+      ],
+      "skills": [
+        "figma-design-to-code",
+        "tailwind-patterns"
+      ]
+    },
+    "web-application": {
+      "name": "Web Application Engineering",
+      "description": "Core engineering capabilities for fullstack web application development.",
+      "groups": [
+        "frontend-architecture",
+        "testing-and-qa",
+        "github-operations"
+      ]
+    },
+    "fullstack-design-app": {
+      "name": "Fullstack Design-Led Application",
+      "description": "Unified workflow pack uniting Figma design systems with web application development.",
+      "groups": [
+        "figma-project",
+        "web-application"
+      ]
+    }
+  }
+}
+```
+
+### The Resolved Group Catalog (`library/skill-groups-catalog.json`)
+During catalog compilation, the grouping engine validates `config/skill-groups.json` against `skills-catalog.json`. It expands all nested groups, resolves directory include paths, applies exclusions, and emits the authoritative resolved artifact:
+
+```json
+{
+  "figma-project": {
+    "name": "Figma Project Bundle",
+    "total_skills": 18,
+    "skills": [
+      {
+        "runtime_name": "figma-use",
+        "canonical_id": "figma:use",
+        "canonical_path": "library/tools-and-platforms/figma/primitives/figma-use",
+        "category": "tools-and-platforms",
+        "subcategory": "figma",
+        "role": "primitive"
+      },
+      {
+        "runtime_name": "figma-design-to-code",
+        "canonical_id": "figma:design-to-code",
+        "canonical_path": "library/development/frontend/overlays/figma-design-to-code",
+        "category": "development",
+        "subcategory": "frontend",
+        "role": "overlay"
+      },
+      {
+        "runtime_name": "design-token",
+        "canonical_id": "design-systems:design-token",
+        "canonical_path": "library/design-and-experience/design-systems/design-token",
+        "category": "design-and-experience",
+        "subcategory": "design-systems",
+        "role": "capability"
+      }
+    ]
+  }
+}
+```
+
+---
+
+## 7. Project Configuration, Materialization Engine & Dependency Closure
+
+When a developer or agent workspace initializes, it defines a concise project profile (`project-profile.json` or `.skills/config.json`). The project configuration specifies the desired high-level groups, individual override skills, exclusions, and the target runtime directory.
+
+```json
+{
+  "name": "metrics-design-system",
+  "target_path": ".agents/skills",
+  "mode": "curated",
+  "groups": [
+    "figma-project"
+  ],
+  "skills": [
+    "nextjs-best-practices"
+  ],
+  "exclude": [
+    "figma-swiftui"
+  ],
+  "generate_routers": true,
+  "generate_lockfile": true
+}
+```
+
+### The Materialization Resolution Pipeline
+The `ProjectMaterializer` module receives this project profile and executes a multi-step resolution pipeline:
+
+1. **Group Expansion:** The materializer queries `skill-groups-catalog.json` for all declared groups (`figma-project`), recursively expanding any child groups.
+2. **Explicit Additions and Subtractions:** Explicit skills are merged into the candidate set, and any skills matched by `exclude` filters are removed.
+3. **Transitive Dependency Closure:** For every remaining candidate skill $s$, the materializer queries the Composition Plane Directed Acyclic Graph ($G$) via `DependencyResolver`:
+   $$\text{Closure}(S) = S \cup \left( \bigcup_{s \in S} \text{Closure}(\text{depends\_on}(s) \cup \text{extends}(s)) \right)$$
+   If an overlay is selected, its underlying base capability and shared platform authentication primitives are automatically pulled into the bundle, guaranteeing that no materialized skill suffers from dangling runtime prerequisites.
+4. **Collision-Free Runtime Naming:** The engine passes the resolved candidate packages through the 6-stage candidate naming ladder, assigning guaranteed unique folder names.
+5. **Physical Materialization:** Packages are copied into the target directory (`.agents/skills/`), complete with internal references, scripts, templates, and assets.
+6. **Project-Local Router & Catalog Generation:** The engine generates a project-local `SKILL.md` root router and a local `skills-catalog.json` indexing only the materialized subset.
+
+### Availability Closure vs. Runtime Load Planning
+To protect LLM context windows, the working model maintains a strict distinction between what is materialized to disk and what is injected into model prompts:
+
+* **Availability Closure:** The complete set of files written to `.agents/skills/`. Ensures that all scripts, schemas, and helper capabilities are locally available for execution.
+* **Runtime Load Plan:** Calculated dynamically at execution time. When an agent activates a workflow, only the workflow's immediate operational instructions are loaded. Lower-level primitives, reference documents, and troubleshooting guides remain on disk, loaded progressively only when conditional execution branches are entered.
+
+---
+
+## 8. Collision-Free Runtime Naming & Target Distribution
+
+When hierarchical skill packages from disparate categories are flattened into a single runtime directory (e.g., `~/.agents/skills/` or `<project>/.agents/skills/`), leaf name collisions become an immediate operational threat. The baseline catalog census discovered identical leaf directory names across different subtrees (e.g., `commit`, `create-branch`, `pr-review`, and `security-review` existing simultaneously under both `github-operations/` and `development/`).
+
+### The 6-Stage Collision-Free Naming Ladder
+To prevent flat namespace collisions without forcing unnatural, bloated names onto unique skills, `ProjectMaterializer` implements an automated, deterministic 6-stage candidate naming ladder:
+
+1. **Stage 1 (Natural Leaf Name):** Attempt bare leaf name (`<slug>`). Condition: strictly unique across all entries in the bundle.
+2. **Stage 2 (Scope Prefix):** Attempt `<scope>-<slug>` (e.g., `github-commit` vs. `dev-commit`).
+3. **Stage 3 (Category Prefix):** Attempt `<category>-<slug>` (e.g., `development-commit`).
+4. **Stage 4 (Subcategory Prefix):** Attempt `<subcategory>-<slug>` (e.g., `version-control-commit`).
+5. **Stage 5 (Fully Qualified Path Slug):** Attempt `<category>-<subcategory>-<slug>`.
+6. **Stage 6 (Deterministic Canonical Hash Fallback):** Fallback to `<slug>-<hash>`, providing a guaranteed unique identifier derived from the canonical ID.
+
+The naming ladder guarantees a strict bijective mapping: $|\text{Names}| = |\text{Skills}|$. Unique skills keep their clean, natural names, while colliding skills are deterministically disambiguated.
+
+### The Project Lockfile (`skills.lock.json`)
+Every project materialization run emits a version-pinned lockfile, recording the exact cryptographic hashes, source revisions, and canonical IDs of all materialized packages:
+
+```json
+{
+  "lockfile_version": "1.0.0",
+  "generated_at": "2026-11-22T00:00:00Z",
+  "project_name": "metrics-design-system",
+  "target_path": ".agents/skills",
+  "skills": {
+    "figma-use": {
+      "canonical_id": "figma:use",
+      "urn": "urn:skill:figma:use",
+      "version": "1.0.0",
+      "source_commit": "7be7640b12a34c56789def0123456789abcdef01",
+      "content_hash": "a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0",
+      "role": "primitive",
+      "dependencies": []
+    },
+    "figma-design-to-code": {
+      "canonical_id": "figma:design-to-code",
+      "urn": "urn:skill:figma:design-to-code",
+      "version": "1.1.0",
+      "source_commit": "7be7640b12a34c56789def0123456789abcdef01",
+      "content_hash": "b2c3d4e5f6a1b2c3d4e5f6789abcdef0123456789abcdef0123456789abcdef0",
+      "role": "overlay",
+      "dependencies": [
+        "figma:use",
+        "figma:code-connect"
+      ]
+    }
+  }
+}
+```
+
+### Target Runtime Adapters
+The materialization engine supports diverse agent deployment targets through pluggable export adapters:
+* **Global Workstation Discovery:** Creates managed symbolic links in `~/.agents/skills/`.
+* **Repository-Local Agents:** Populates `<repo>/.agents/skills/` via Git sparse-checkouts, tracked by `skills.lock.json`.
+* **External Runtime Archives:** Compiles self-contained ZIP bundles formatted specifically for target platform constraints across Codex, Claude, Antigravity, and Gemini.
+
+---
+
+## 9. Architectural Invariants and Operational Governance
+
+To ensure that the living library remains completely stable as contributors add new skills, the architecture enforces ten non-negotiable mathematical invariants verified by automated continuous integration test suites.
+
+| Invariant ID | Formal Invariant Name | Scope | Mathematical / Logical Condition | Automated Enforcement Action |
+| :--- | :--- | :--- | :--- | :--- |
+| **INV-1** | DAG Acyclicity | Composition Plane | $\forall v \in V, v \notin \text{Reachable}(v)$ in relationship graph $G$. | Compilation immediately halts with `InvariantViolationError`. |
+| **INV-2** | Single Canonical Owner | Semantic Plane | $\text{Count}(\text{Owner}(\text{canonical\_id})) = 1$. Exactly one physical canonical path per ID. | Duplicate registration is rejected; duplicate folders blocked. |
+| **INV-3** | Single-Hop Alias Purity | Lifecycle Plane | $\forall a \in \text{Aliases}, \text{Role}(\text{Target}(a)) \neq \text{Alias}$. No chaining ($A \to B \to C$). | Alias-to-alias pointers trigger immediate validation failure. |
+| **INV-4** | Shallow Overlay Specialization | Composition Plane | $\forall o \in \text{Overlays}, \text{Role}(\text{Target}(o)) \in \{\text{Capability}, \text{Workflow}\}$. Depth $\le 1$. | Overlays extending overlays trigger `InvariantViolationError`. |
+| **INV-5** | Leaf Primitive Purity | Composition Plane | $\forall p \in \text{Primitives}, \text{Out}_{\text{composed\_of}}(p) = \emptyset$. Primitives cannot compose workflows. | Workflows declared inside primitives are rejected. |
+| **INV-6** | Path Independence | Semantic Plane | Universal resource names cannot contain filesystem separator syntax. | Filesystem path syntax inside canonical URNs is rejected. |
+| **INV-7** | Universal Reference Closure | Composition Plane | $\forall e = (u, v) \in E, v \in V_{\text{registered}}$. Zero dangling pointers. | Missing dependency or overlay base fails CI compilation. |
+| **INV-8** | Bijective Runtime Naming | Execution Plane | $|\text{Names}| = |\text{Skills}|$ across all materialized project bundles. | Runtime directory name collisions trigger ladder advancement. |
+| **INV-9** | Transitive Completeness | Project Materializer | $\text{Materialized}(S) \supseteq \text{Closure}(S)$. Self-contained bundles. | Incomplete runtime bundles with missing prerequisites are rejected. |
+| **INV-10** | Deterministic Idempotency | Compiler Pipeline | $\text{SHA-256}(\text{Compiler}(C)_{t_1}) \equiv \text{SHA-256}(\text{Compiler}(C)_{t_2})$. Bit-for-bit parity. | Non-deterministic output or sorting drift halts PR merge. |
+
+### Operational Governance Gates
+Before any staged refactoring or physical package relocation is merged to the live canonical catalog, the changes must pass the formal **Nine-Gate Preflight Certification** executed by `MigrationGateRunner`:
+
+1. **Gate 1 (Canonical Identity & Provenance):** 100% reconciliation of source packages against immutable Phase 01–12 audit ledgers.
+2. **Gate 2 (Family Qualification & Physical Layout):** Formal four-gate qualification proving Tier 1 platform hub eligibility.
+3. **Gate 3 (Graph Topology & Single-Hop Aliases):** Rigorous verification of DAG acyclicity and alias purity.
+4. **Gate 4 (Cryptographic Asset Preservation):** Byte-for-byte SHA-256 validation proving zero data loss across bundled resources.
+5. **Gate 5 (Reference Closure & Dependency Completeness):** Universal resolution of all outgoing dependency and overlay edges.
+6. **Gate 6 (Generated-View Reconciliation & Router Integrity):** Verification that the four projection views achieve 100% catalog coverage with zero broken relative links.
+7. **Gate 7 (Deterministic Compilation Idempotency):** Bit-for-bit compilation reproducibility across independent execution passes.
+8. **Gate 8 (Project Materialization Completeness):** Proof that standalone materialization creates self-contained, collision-free bundles.
+9. **Gate 9 (Runtime Publication Pre-Flight):** Staged dry-run simulation verifying that live catalog paths remain uncorrupted and rollback journals are fully prepared.
+
+---
+
+## 10. Conclusion and Implementation Roadmap
+
+This working model provides the definitive architectural foundation for transforming the skills library into a governed, scalable, and dynamically distributable agent platform. By decoupling canonical physical storage from runtime project packaging, the system achieves the following operational outcomes:
+
+* **Eliminates Catalog Sprawl and Drift:** Physical paths represent clean, single-owner governance boundaries. Platform API updates are performed in exactly one place and propagate instantly down the composition graph.
+* **Empowers Task-Specific Agent Workspaces:** Projects declare minimal composite groups, materializing lean, self-contained skill sets without context-window inflation or global library bloat.
+* **Preserves Absolute Provenance and Safety:** Cryptographic content manifests, version-pinned lockfiles (`skills.lock.json`), and automated preflight gates ensure that every deployment is reproducible, auditable, and non-destructive.
+
+All supporting software modules—including `CanonicalIdentity`, `ObjectGraph`, `CatalogCompiler`, `MultiViewProjector`, `ProjectMaterializer`, and `MigrationGateRunner`—exist as tested Python implementations within the repository. The next phase of execution requires configuring project group profiles (`skill-groups.json`), locking frontmatter schema CI assertions, and activating the preflight certification engine.
+# Dynamic Skill Packaging & Multi-Plane Architecture Working Model
+## A Technical Blueprint for Decoupling Canonical Physical Storage from Runtime Project Materialization
+
+Across the evolution of the agent skills catalog, a fundamental structural friction emerged between repository organization and operational execution. The original catalog architecture attempted to solve two opposing requirements with a single directory tree: establishing an authoritative filesystem location for every skill while simultaneously providing intuitive discovery and packaging for agent runtime environments. When capabilities naturally crossed multiple professional disciplines—most prominently demonstrated by the Figma ecosystem—this single-axis hierarchy broke down, scattering related tools across unrelated directories and forcing maintainers to choose between broken domain taxonomy and manual, error-prone project deployment.
+
+This working model translates the foundational architectural dialogues recorded in project reviews into an authoritative, production-grade technical specification. By synthesizing the principles codified in Architecture Decision Records 000 through 005, the Semantic Object Model, and operational tooling specifications, this document establishes a comprehensive framework for dynamic skill packaging. The architecture decouples canonical ownership from runtime projection by unifying a hybrid physical layout with a registry-driven discovery graph, structured frontmatter metadata, and deterministic dependency materialization.
+
+---
+
+## 1. Foundational Architectural Tension: Physical Taxonomy vs. Project Runtime
+
+The central architectural insight underpinning this working model is the formal separation of two orthogonal questions that were historically conflated within the library:
+
+1. **The Canonical Storage Question:** Where does a given skill package canonically reside for maintenance, code ownership, and provenance?
+2. **The Project Runtime Question:** Which skills must travel together to fulfill a specific user objective or project context?
+
+When an architecture relies entirely on physical filesystem folders to answer both questions, it encounters unavoidable structural failure modes. In an outcome-only functional hierarchy, every skill must be categorized by its primary user goal. A skill that automates design tokens is placed under design systems, while a skill that translates those same tokens into React components is placed under frontend development. While this satisfies pure outcome categorization, it fractures the platform ecosystem. Developers maintaining the underlying platform tools must hunt through multiple disparate domain folders to update shared authentication primitives, CLI shims, or upstream API changes.
+
+Conversely, organizing the filesystem strictly by vendor or platform creates an equally severe failure mode. Vendor-first folder hierarchies hollow out general domain disciplines, transforming functional categories into an ungoverned collection of branded silos. Furthermore, developers working on a domain objective—such as conversion rate optimization or web accessibility—are forced to navigate platform-specific directories even when their task is conceptually vendor-neutral.
+
+The comparative operational dynamics between the storage plane and runtime plane are summarized below:
+
+| Dimension | Storage Plane (Physical Repository) | Runtime Plane (Dynamic Project Packaging) |
+| :--- | :--- | :--- |
+| **Core Question** | Where does the skill package canonically reside? | Which skills travel together for a task? |
+| **Primary Organizing Axis** | Professional discipline and platform hubs | Project briefs, composite groups, and task profiles |
+| **Ownership Invariant** | Strictly singular canonical ownership per ID | Non-exclusive; skills appear in multiple bundles |
+| **Governance Boundary** | Managed via Git, pull requests, and code owners | Managed via deterministic manifests and lockfiles |
+| **Identifier Scheme** | Path-independent coordinate: `urn:skill:<scope>:<slug>` | Disambiguated runtime names via 6-stage ladder |
+| **Composition Unit** | Isolated package with internal references/ | Transitive closure: dependencies + base primitives |
+
+To resolve this conflict permanently, the architecture transitions to a dual-plane paradigm. Physical repository storage is optimized strictly for governance, security boundaries, and singular code ownership. Discovery, bundling, and runtime deployment are elevated to a dynamic, registry-driven execution plane where multi-view projections assemble task-specific packages without physically duplicating files on disk.
+
+---
+
+## 2. The Figma Case Study: Anatomy of a Cross-Cutting Capability Family
+
+The concrete catalyst for this architectural transition was the systematic analysis of the Figma tool suite across the catalog. The living semantic census identified fourteen validated canonical Figma packages. When analyzed against a rigid single-axis directory hierarchy, Figma exposed the impossibility of outcome-only categorization because its tools inherently span three distinct subcategories across two top-level domains:
+
+* **Design and Experience / Design Systems:** Eleven packages, including core canvas manipulation (`figma-use`), canvas generation (`figma-create-new-file`), component library generation (`figma-generate-library`), and design-token code-linking (`figma-code-connect`).
+* **Design and Experience / Motion and Graphics:** Two packages, specializing in prototype animation curves and UI motion choreographies (`figma-use-motion`, `figma-implement-motion`).
+* **Development / Fullstack & Frontend:** One package, executing automated design-to-code translation and developer handoff (`figma-design-to-code`).
+
+### The Failure of Pure Physical Aggregation
+If an engineer attempts to solve project packaging by moving all fourteen Figma skills into a single physical folder under tools and platforms, the functional taxonomy is damaged. General frontend developers who use Penpot, Sketch, or pure CSS lose access to standardized design token principles because the design-system domain was cannibalized by a vendor directory. 
+
+Conversely, leaving the skills physically dispersed across design systems, motion graphics, and fullstack development causes severe runtime assembly failures:
+
+* **Duplicated Authentication and Shims:** Multiple skills independently implement raw API calls, personal access token validation, and OAuth session handshakes, duplicating boilerplate across packages.
+* **Maintenance Fragility:** An upstream update to the Figma REST API or Plugin API requires discovering and editing code across multiple top-level categories.
+* **Deployment Complexity:** An autonomous agent assembling a Figma-centric project cannot simply point to a single directory. It must either pull the entire multi-gigabyte library or manually cherry-pick fourteen leaf packages across disparate folders.
+
+The working model resolves this paradox by recognizing that Figma represents a first-class **Capability Family**. Universal platform primitives and connection shims reside in a centralized platform hub, while specific domain specializations remain resident within their functional categories, linked dynamically through explicit composition metadata.
+
+---
+
+## 3. The Four-Plane Architecture Model
+
+To operationalize dynamic skill packaging, the system separates catalog governance into four independent, non-interfering contract planes. This multi-plane separation ensures that semantic definitions, composition graphs, runtime execution rules, and lifecycle states can evolve without corrupting one another.
+
+### 1. The Semantic Plane
+The Semantic Plane defines the immutable identity, conceptual boundaries, and functional roles of catalog assets. Every skill package possesses an immutable Uniform Resource Name structured under Request for Comments 8141 as `urn:skill:<scope>:<slug>`. This identifier completely uncouples the skill from its transient disk path. If a skill moves from a fullstack development folder into a dedicated platform hub, its canonical identity remains unchanged, preserving all downstream references.
+
+Every catalog asset declares exactly one primary semantic role from ten standardized definitions:
+* **Capability:** A singular, atomic, reusable execution task possessing an independent functional purpose.
+* **Family:** A logical platform container grouping related capabilities sharing an operating context or API contract.
+* **Primitive:** A foundational, low-level execution building block (e.g., authentication, API tokens) designed exclusively for composition into higher-level workflows.
+* **Workflow:** An outcome-oriented orchestration sequence that composes multiple primitives, capabilities, or overlays using explicit dependency links.
+* **Overlay:** A domain-specific or surface-specific decoration that extends a base capability by injecting specialized instructions without duplicating the base workflow.
+* **Adapter:** A pure protocol or transport translation shim that binds a capability to a specific execution mechanism.
+* **Alias:** A lightweight compatibility redirect pointing directly to a canonical target.
+* **Semantic Group:** A curated, cross-cutting capability cluster spanning multiple domains for cohesive deployment.
+* **Reference:** Passive supporting documentation, static schemas, or guidelines stored in a skill's references directory.
+* **Generated Artifact:** Derived catalog files, router indexes, and manifests compiled deterministically from canonical source packages.
+
+### 2. The Composition Plane
+The Composition Plane governs how discrete skills assemble into operational graphs. Relationships are typed and directed, including prerequisite execution (`depends_on`), surface specialization (`extends`), workflow aggregation (`composed_of`), and protocol adaptation (`adapts`).
+
+The composition engine enforces non-negotiable graph invariants:
+* **DAG Acyclicity:** Dependency and composition graphs must remain strictly acyclic. Any circular dependency ($A \to B \to A$) immediately fails automated compilation.
+* **Single-Hop Overlay Limit:** An overlay must extend a base capability or workflow with a maximum depth of 1. Nested overlays ($A \text{ extends } B \text{ extends } C$) are strictly prohibited to prevent uncontrolled instruction drift.
+* **Single-Hop Alias Invariant:** Aliases must point directly to an active canonical capability. Chained redirects ($A \to B \to C$) are rejected.
+* **Human-in-the-Loop (HITL) Checkpoints:** Complex workflows define mandatory human approval nodes that cannot be collapsed or bypassed during graph compilation.
+
+### 3. The Execution Plane
+The Execution Plane bridges static capability definitions with live runtime constraints. It enforces security permissions, risk classifications (Low, Medium, High, Critical), side-effect boundaries (read-only, write, destructive, privileged), and environment boundaries (local workstation, container, enterprise runtime).
+
+Crucially, the Execution Plane formalizes the boundary between disk materialization and prompt loading:
+* **Availability Closure:** The complete transitive set of skill packages and support files that must exist on disk in the project workspace.
+* **Runtime Load Plan:** The dynamic, token-bounded prompt sequence injected into active model context for a specific task. Decoupling availability from loading ensures that materializing a composite workflow does not cause context-window exhaustion.
+
+### 4. The Lifecycle Plane
+The Lifecycle Plane manages version stability, compatibility contracts, and deprecation. Rather than forcing heavyweight Semantic Versioning on every minor documentation edit, the system enforces stable IDs, cryptographic content hashes, and structured lifecycle states (`active`, `deprecated`, `retired`). Breaking execution changes declare explicit version constraints, while historical provenance tracks every package back to immutable baseline audit ledgers.
+
+---
+
+## 4. Standardized Frontmatter Contract for Dynamic Metadata
+
+To enable automated catalog compilation and dynamic grouping without breaking third-party agent platforms, the repository enforces a strict two-tier YAML frontmatter contract.
+
+Early validation audits revealed a severe schema drift: strict portable validators rejected custom top-level YAML keys, while advanced catalog tools required rich relationship attributes. The solution establishes a **clean portable outer shell** containing only universally recognized fields, while nesting all advanced governance, discovery, and relationship attributes inside a structured `metadata` object.
+
+```yaml
+name: figma-generate-library
+description: "Build or update a professional-grade component library in Figma from design tokens. Use when creating component sets, establishing token-variable bindings, structuring design systems, or syncing styles."
+license: MIT
+metadata:
+  canonical_id: "figma:generate-library"
+  urn: "urn:skill:figma:generate-library"
+  role: "workflow"
+  applications:
+    - figma
+    - figjam
+  keywords:
+    - design-system
+    - components
+    - tokens
+    - variables
+    - auto-layout
+  tags:
+    - design
+    - design-systems
+    - frontend
+  applications_compatibility: "universal"
+  execution_provider:
+    default: "figma_plugin_api"
+    supported:
+      - name: "figma_plugin_api"
+        provider_type: "cli"
+        transport: "node"
+      - name: "figma_mcp"
+        provider_type: "mcp"
+        transport: "mcp"
+        server_name: "figma-dev"
+        tool_name: "create_component_set"
+  relationships:
+    depends_on:
+      - "figma:auth-session"
+      - "figma:design-tokens"
+    composed_of:
+      - "figma:create-frame"
+      - "figma:apply-variables"
+    extends: null
+    adapts: null
+    aliased_to: null
+  security:
+    risk: "medium"
+    side_effects: "write"
+    requires_approval: true
+```
+
+### Semantic Attribute Definitions
+* **`applications` (Array of Strings):** Explicit software platforms, services, or frameworks operated by the skill (e.g., `figma`, `react`, `github`, `webflow`, `n8n`). This field acts as the primary query target for dynamic grouping engines.
+* **`keywords` (Array of Strings):** Atomic discovery phrases extracted from prompt triggers, user intents, and domain terminology.
+* **`tags` (Array of Strings):** Broad categorical and architectural classifiers (e.g., `design`, `frontend`, `primitive`, `workflow`).
+* **`role` (Enum):** The formal semantic object role governing composition behavior.
+* **`execution_provider` (Object):** Declarations binding the skill to concrete execution transports (CLI commands, MCP servers, REST APIs) without duplicating the underlying business logic.
+* **`relationships` (Object):** The formal dependency graph coordinates (`depends_on`, `extends`, `composed_of`, `adapts`, `aliased_to`).
+
+---
+
+## 5. Deterministic Catalog Compilation and Multi-View Projections
+
+With frontmatter standardized across all active packages, catalog generation transitions from a manual documentation chore to an automated, deterministic compilation pipeline executed by the `CatalogCompiler` and `MultiViewProjector` modules.
+
+### The Inverted Search Index (`search-index.json`)
+To enable fast progressive disclosure without loading massive instruction packages into LLM context, `CatalogCompiler` compiles an inverted token index. It scans every skill's title, description, application tags, and keywords, mapping normalized stems directly to canonical URNs:
+
+```json
+{
+  "version": "1.0.0",
+  "generated_at": "2026-11-22T00:00:00Z",
+  "index": {
+    "figma": [
+      "urn:skill:figma:use",
+      "urn:skill:figma:generate-library",
+      "urn:skill:figma:design-to-code",
+      "urn:skill:figma:code-connect",
+      "urn:skill:figma:implement-motion"
+    ],
+    "design-token": [
+      "urn:skill:figma:generate-library",
+      "urn:skill:design-systems:design-token",
+      "urn:skill:frontend:tailwind-tokens"
+    ],
+    "pull-request": [
+      "urn:skill:github:create-pull-request",
+      "urn:skill:github:review-pull-request"
+    ]
+  }
+}
+```
+
+### The Four Canonical Discovery Views
+Rather than forcing agents to navigate a single filesystem tree, `MultiViewProjector` exposes four distinct lenses compiled from the same authoritative registry:
+
+1. **Functional Domain View (`views/functional-view.json`):** Hierarchical view structured by professional discipline (Domain $\to$ Category $\to$ Subcategory). Serves broad capability browsing and discipline-specific audits.
+2. **Platform Family View (`views/family-view.json`):** Ecosystem-centric view indexing qualified Tier 1 physical hubs (e.g., GitHub, Figma, Webflow, n8n) alongside Tier 2 virtual logical families (e.g., Supabase, Vercel). Serves platform integration specialists.
+3. **Semantic Group View (`views/semantic-group-view.json`):** Solution-oriented view aggregating cross-cutting capabilities into task-specific clusters (e.g., `git-automation`, `fullstack-auth`, `seo-campaign`). Serves workflow planners.
+4. **Execution Provider View (`views/provider-view.json`):** Transport protocol index grouping capabilities by required execution harness (MCP, CLI, Python script, browser runner). Serves agents verifying local environment tool availability.
+
+---
+
+## 6. Compositional Skill Grouping Architecture
+
+The critical missing link between catalog compilation and project deployment is the **Skill Grouping Engine**. While the filesystem answers where a skill lives, skill groups answer which capabilities belong together for a specific operational workflow.
+
+### The Source vs. Resolved Catalog Separation
+To keep maintenance lightweight and human-friendly while ensuring machine materialization is completely deterministic, the system splits group configuration into two files:
+
+1. **`config/skill-groups.json` (Curated Source of Intent):** Maintained by humans. Declares semantic clusters using skill names, application tags, and nested composite groups. Contains zero physical filesystem paths.
+2. **`library/skill-groups-catalog.json` (Resolved Runtime Catalog):** Compiled deterministically by the engine. Cross-references group intent against `skills-catalog.json`, resolving exact canonical paths, runtime directory names, and package roles.
+
+### Curated Group Definition (`config/skill-groups.json`)
+The human-authored configuration supports three complementary composition mechanisms:
+1. **Explicit Skills:** Specific standalone capabilities added by runtime name.
+2. **Nested Groups:** Reusable composite clusters enabling hierarchical composition without duplication.
+3. **Include Paths:** Whole canonical directory trees included with optional exclusion filters.
+
+```json
+{
+  "version": "1.0.0",
+  "groups": {
+    "figma-core": {
+      "name": "Figma Core Tools",
+      "description": "Essential Figma canvas, token, and library management capabilities.",
+      "match": {
+        "applications": ["figma"]
+      },
+      "skills": [
+        "figma-use",
+        "figma-create-new-file",
+        "figma-generate-library",
+        "figma-code-connect"
+      ]
+    },
+    "design-system-foundations": {
+      "name": "Design System Foundations",
+      "description": "Vendor-neutral token schemas, typography, color palettes, and component rubrics.",
+      "include_paths": [
+        "design-and-experience/design-systems"
+      ],
+      "exclude": [
+        "transilience-report-style",
+        "threat-modeling-expert"
+      ]
+    },
+    "figma-project": {
+      "name": "Figma Project Bundle",
+      "description": "Composite bundle providing everything needed for end-to-end Figma design system engineering.",
+      "groups": [
+        "figma-core",
+        "design-system-foundations"
+      ],
+      "skills": [
+        "figma-design-to-code",
+        "tailwind-patterns"
+      ]
+    },
+    "web-application": {
+      "name": "Web Application Engineering",
+      "description": "Core engineering capabilities for fullstack web application development.",
+      "groups": [
+        "frontend-architecture",
+        "testing-and-qa",
+        "github-operations"
+      ]
+    },
+    "fullstack-design-app": {
+      "name": "Fullstack Design-Led Application",
+      "description": "Unified workflow pack uniting Figma design systems with web application development.",
+      "groups": [
+        "figma-project",
+        "web-application"
+      ]
+    }
+  }
+}
+```
+
+### The Resolved Group Catalog (`library/skill-groups-catalog.json`)
+During catalog compilation, the grouping engine validates `config/skill-groups.json` against `skills-catalog.json`. It expands all nested groups, resolves directory include paths, applies exclusions, and emits the authoritative resolved artifact:
+
+```json
+{
+  "figma-project": {
+    "name": "Figma Project Bundle",
+    "total_skills": 18,
+    "skills": [
+      {
+        "runtime_name": "figma-use",
+        "canonical_id": "figma:use",
+        "canonical_path": "library/tools-and-platforms/figma/primitives/figma-use",
+        "category": "tools-and-platforms",
+        "subcategory": "figma",
+        "role": "primitive"
+      },
+      {
+        "runtime_name": "figma-design-to-code",
+        "canonical_id": "figma:design-to-code",
+        "canonical_path": "library/development/frontend/overlays/figma-design-to-code",
+        "category": "development",
+        "subcategory": "frontend",
+        "role": "overlay"
+      },
+      {
+        "runtime_name": "design-token",
+        "canonical_id": "design-systems:design-token",
+        "canonical_path": "library/design-and-experience/design-systems/design-token",
+        "category": "design-and-experience",
+        "subcategory": "design-systems",
+        "role": "capability"
+      }
+    ]
+  }
+}
+```
+
+---
+
+## 7. Project Configuration, Materialization Engine & Dependency Closure
+
+When a developer or agent workspace initializes, it defines a concise project profile (`project-profile.json` or `.skills/config.json`). The project configuration specifies the desired high-level groups, individual override skills, exclusions, and the target runtime directory.
+
+```json
+{
+  "name": "metrics-design-system",
+  "target_path": ".agents/skills",
+  "mode": "curated",
+  "groups": [
+    "figma-project"
+  ],
+  "skills": [
+    "nextjs-best-practices"
+  ],
+  "exclude": [
+    "figma-swiftui"
+  ],
+  "generate_routers": true,
+  "generate_lockfile": true
+}
+```
+
+### The Materialization Resolution Pipeline
+The `ProjectMaterializer` module receives this project profile and executes a multi-step resolution pipeline:
+
+1. **Group Expansion:** The materializer queries `skill-groups-catalog.json` for all declared groups (`figma-project`), recursively expanding any child groups.
+2. **Explicit Additions and Subtractions:** Explicit skills are merged into the candidate set, and any skills matched by `exclude` filters are removed.
+3. **Transitive Dependency Closure:** For every remaining candidate skill $s$, the materializer queries the Composition Plane Directed Acyclic Graph ($G$) via `DependencyResolver`:
+   $$\text{Closure}(S) = S \cup \left( \bigcup_{s \in S} \text{Closure}(\text{depends\_on}(s) \cup \text{extends}(s)) \right)$$
+   If an overlay is selected, its underlying base capability and shared platform authentication primitives are automatically pulled into the bundle, guaranteeing that no materialized skill suffers from dangling runtime prerequisites.
+4. **Collision-Free Runtime Naming:** The engine passes the resolved candidate packages through the 6-stage candidate naming ladder, assigning guaranteed unique folder names.
+5. **Physical Materialization:** Packages are copied into the target directory (`.agents/skills/`), complete with internal references, scripts, templates, and assets.
+6. **Project-Local Router & Catalog Generation:** The engine generates a project-local `SKILL.md` root router and a local `skills-catalog.json` indexing only the materialized subset.
+
+### Availability Closure vs. Runtime Load Planning
+To protect LLM context windows, the working model maintains a strict distinction between what is materialized to disk and what is injected into model prompts:
+
+* **Availability Closure:** The complete set of files written to `.agents/skills/`. Ensures that all scripts, schemas, and helper capabilities are locally available for execution.
+* **Runtime Load Plan:** Calculated dynamically at execution time. When an agent activates a workflow, only the workflow's immediate operational instructions are loaded. Lower-level primitives, reference documents, and troubleshooting guides remain on disk, loaded progressively only when conditional execution branches are entered.
+
+---
+
+## 8. Collision-Free Runtime Naming & Target Distribution
+
+When hierarchical skill packages from disparate categories are flattened into a single runtime directory (e.g., `~/.agents/skills/` or `<project>/.agents/skills/`), leaf name collisions become an immediate operational threat. The baseline catalog census discovered identical leaf directory names across different subtrees (e.g., `commit`, `create-branch`, `pr-review`, and `security-review` existing simultaneously under both `github-operations/` and `development/`).
+
+### The 6-Stage Collision-Free Naming Ladder
+To prevent flat namespace collisions without forcing unnatural, bloated names onto unique skills, `ProjectMaterializer` implements an automated, deterministic 6-stage candidate naming ladder:
+
+1. **Stage 1 (Natural Leaf Name):** Attempt bare leaf name (`<slug>`). Condition: strictly unique across all entries in the bundle.
+2. **Stage 2 (Scope Prefix):** Attempt `<scope>-<slug>` (e.g., `github-commit` vs. `dev-commit`).
+3. **Stage 3 (Category Prefix):** Attempt `<category>-<slug>` (e.g., `development-commit`).
+4. **Stage 4 (Subcategory Prefix):** Attempt `<subcategory>-<slug>` (e.g., `version-control-commit`).
+5. **Stage 5 (Fully Qualified Path Slug):** Attempt `<category>-<subcategory>-<slug>`.
+6. **Stage 6 (Deterministic Canonical Hash Fallback):** Fallback to `<slug>-<hash>`, providing a guaranteed unique identifier derived from the canonical ID.
+
+The naming ladder guarantees a strict bijective mapping: $|\text{Names}| = |\text{Skills}|$. Unique skills keep their clean, natural names, while colliding skills are deterministically disambiguated.
+
+### The Project Lockfile (`skills.lock.json`)
+Every project materialization run emits a version-pinned lockfile, recording the exact cryptographic hashes, source revisions, and canonical IDs of all materialized packages:
+
+```json
+{
+  "lockfile_version": "1.0.0",
+  "generated_at": "2026-11-22T00:00:00Z",
+  "project_name": "metrics-design-system",
+  "target_path": ".agents/skills",
+  "skills": {
+    "figma-use": {
+      "canonical_id": "figma:use",
+      "urn": "urn:skill:figma:use",
+      "version": "1.0.0",
+      "source_commit": "7be7640b12a34c56789def0123456789abcdef01",
+      "content_hash": "a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0",
+      "role": "primitive",
+      "dependencies": []
+    },
+    "figma-design-to-code": {
+      "canonical_id": "figma:design-to-code",
+      "urn": "urn:skill:figma:design-to-code",
+      "version": "1.1.0",
+      "source_commit": "7be7640b12a34c56789def0123456789abcdef01",
+      "content_hash": "b2c3d4e5f6a1b2c3d4e5f6789abcdef0123456789abcdef0123456789abcdef0",
+      "role": "overlay",
+      "dependencies": [
+        "figma:use",
+        "figma:code-connect"
+      ]
+    }
+  }
+}
+```
+
+### Target Runtime Adapters
+The materialization engine supports diverse agent deployment targets through pluggable export adapters:
+* **Global Workstation Discovery:** Creates managed symbolic links in `~/.agents/skills/`.
+* **Repository-Local Agents:** Populates `<repo>/.agents/skills/` via Git sparse-checkouts, tracked by `skills.lock.json`.
+* **External Runtime Archives:** Compiles self-contained ZIP bundles formatted specifically for target platform constraints across Codex, Claude, Antigravity, and Gemini.
+
+---
+
+## 9. Architectural Invariants and Operational Governance
+
+To ensure that the living library remains completely stable as contributors add new skills, the architecture enforces ten non-negotiable mathematical invariants verified by automated continuous integration test suites.
+
+| Invariant ID | Formal Invariant Name | Scope | Mathematical / Logical Condition | Automated Enforcement Action |
+| :--- | :--- | :--- | :--- | :--- |
+| **INV-1** | DAG Acyclicity | Composition Plane | $\forall v \in V, v \notin \text{Reachable}(v)$ in relationship graph $G$. | Compilation immediately halts with `InvariantViolationError`. |
+| **INV-2** | Single Canonical Owner | Semantic Plane | $\text{Count}(\text{Owner}(\text{canonical\_id})) = 1$. Exactly one physical canonical path per ID. | Duplicate registration is rejected; duplicate folders blocked. |
+| **INV-3** | Single-Hop Alias Purity | Lifecycle Plane | $\forall a \in \text{Aliases}, \text{Role}(\text{Target}(a)) \neq \text{Alias}$. No chaining ($A \to B \to C$). | Alias-to-alias pointers trigger immediate validation failure. |
+| **INV-4** | Shallow Overlay Specialization | Composition Plane | $\forall o \in \text{Overlays}, \text{Role}(\text{Target}(o)) \in \{\text{Capability}, \text{Workflow}\}$. Depth $\le 1$. | Overlays extending overlays trigger `InvariantViolationError`. |
+| **INV-5** | Leaf Primitive Purity | Composition Plane | $\forall p \in \text{Primitives}, \text{Out}_{\text{composed\_of}}(p) = \emptyset$. Primitives cannot compose workflows. | Workflows declared inside primitives are rejected. |
+| **INV-6** | Path Independence | Semantic Plane | Universal resource names cannot contain filesystem separator syntax. | Filesystem path syntax inside canonical URNs is rejected. |
+| **INV-7** | Universal Reference Closure | Composition Plane | $\forall e = (u, v) \in E, v \in V_{\text{registered}}$. Zero dangling pointers. | Missing dependency or overlay base fails CI compilation. |
+| **INV-8** | Bijective Runtime Naming | Execution Plane | $|\text{Names}| = |\text{Skills}|$ across all materialized project bundles. | Runtime directory name collisions trigger ladder advancement. |
+| **INV-9** | Transitive Completeness | Project Materializer | $\text{Materialized}(S) \supseteq \text{Closure}(S)$. Self-contained bundles. | Incomplete runtime bundles with missing prerequisites are rejected. |
+| **INV-10** | Deterministic Idempotency | Compiler Pipeline | $\text{SHA-256}(\text{Compiler}(C)_{t_1}) \equiv \text{SHA-256}(\text{Compiler}(C)_{t_2})$. Bit-for-bit parity. | Non-deterministic output or sorting drift halts PR merge. |
+
+### Operational Governance Gates
+Before any staged refactoring or physical package relocation is merged to the live canonical catalog, the changes must pass the formal **Nine-Gate Preflight Certification** executed by `MigrationGateRunner`:
+
+1. **Gate 1 (Canonical Identity & Provenance):** 100% reconciliation of source packages against immutable Phase 01–12 audit ledgers.
+2. **Gate 2 (Family Qualification & Physical Layout):** Formal four-gate qualification proving Tier 1 platform hub eligibility.
+3. **Gate 3 (Graph Topology & Single-Hop Aliases):** Rigorous verification of DAG acyclicity and alias purity.
+4. **Gate 4 (Cryptographic Asset Preservation):** Byte-for-byte SHA-256 validation proving zero data loss across bundled resources.
+5. **Gate 5 (Reference Closure & Dependency Completeness):** Universal resolution of all outgoing dependency and overlay edges.
+6. **Gate 6 (Generated-View Reconciliation & Router Integrity):** Verification that the four projection views achieve 100% catalog coverage with zero broken relative links.
+7. **Gate 7 (Deterministic Compilation Idempotency):** Bit-for-bit compilation reproducibility across independent execution passes.
+8. **Gate 8 (Project Materialization Completeness):** Proof that standalone materialization creates self-contained, collision-free bundles.
+9. **Gate 9 (Runtime Publication Pre-Flight):** Staged dry-run simulation verifying that live catalog paths remain uncorrupted and rollback journals are fully prepared.
+
+---
+
+## 10. Conclusion and Implementation Roadmap
+
+This working model provides the definitive architectural foundation for transforming the skills library into a governed, scalable, and dynamically distributable agent platform. By decoupling canonical physical storage from runtime project packaging, the system achieves the following operational outcomes:
+
+* **Eliminates Catalog Sprawl and Drift:** Physical paths represent clean, single-owner governance boundaries. Platform API updates are performed in exactly one place and propagate instantly down the composition graph.
+* **Empowers Task-Specific Agent Workspaces:** Projects declare minimal composite groups, materializing lean, self-contained skill sets without context-window inflation or global library bloat.
+* **Preserves Absolute Provenance and Safety:** Cryptographic content manifests, version-pinned lockfiles (`skills.lock.json`), and automated preflight gates ensure that every deployment is reproducible, auditable, and non-destructive.
+
+All supporting software modules—including `CanonicalIdentity`, `ObjectGraph`, `CatalogCompiler`, `MultiViewProjector`, `ProjectMaterializer`, and `MigrationGateRunner`—exist as tested Python implementations within the repository. The next phase of execution requires configuring project group profiles (`skill-groups.json`), locking frontmatter schema CI assertions, and activating the preflight certification engine.
