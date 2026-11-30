@@ -101,6 +101,41 @@ class TestIntakeInventory(unittest.TestCase):
         with self.assertRaises(InventoryError):
             build_inventory(self.intake)
 
+    def test_directory_symlink_is_rejected(self):
+        outside = self.root / "outside-directory"
+        outside.mkdir()
+        (outside / "guide.md").write_text("# Outside\n", encoding="utf-8")
+        (self.skill_a / "references" / "linked").symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(InventoryError):
+            build_inventory(self.intake)
+
+    def test_dangling_symlink_is_rejected(self):
+        (self.skill_a / "references" / "missing.md").symlink_to(self.root / "does-not-exist.md")
+        with self.assertRaises(InventoryError):
+            build_inventory(self.intake)
+
+    def test_output_inside_intake_is_rejected_without_changing_sources(self):
+        sentinel = self.skill_a / "intake-inventory.json"
+        sentinel.write_text("keep", encoding="utf-8")
+        before = sentinel.read_bytes()
+        with self.assertRaises(InventoryError):
+            write_inventory_artifacts(self.intake, self.skill_a, self.library)
+        self.assertEqual(sentinel.read_bytes(), before)
+
+        fresh_output = self.intake / "artifacts"
+        with self.assertRaises(InventoryError):
+            write_inventory_artifacts(self.intake, fresh_output, self.library)
+        self.assertFalse(fresh_output.exists())
+
+    def test_symlinked_output_file_cannot_overwrite_intake(self):
+        self.output.mkdir()
+        source = self.skill_a / "SKILL.md"
+        before = source.read_bytes()
+        (self.output / "intake-inventory.json").symlink_to(source)
+        with self.assertRaises(InventoryError):
+            write_inventory_artifacts(self.intake, self.output, self.library)
+        self.assertEqual(source.read_bytes(), before)
+
     def test_cli_prints_compact_mapping(self):
         result = subprocess.run(
             [

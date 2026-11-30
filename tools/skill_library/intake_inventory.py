@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,6 +26,16 @@ def _sha256(path: Path) -> str:
 
 def _is_ignored_metadata(path: Path) -> bool:
     return path.name == ".DS_Store" or path.name.startswith("._") or "__MACOSX" in path.parts
+
+
+def _reject_symlinks(root: Path) -> None:
+    if root.is_symlink():
+        raise InventoryError(f"Symlinks are not allowed in intake packages: {root}")
+    for current, directories, files in os.walk(root, followlinks=False):
+        for name in directories + files:
+            path = Path(current) / name
+            if path.is_symlink():
+                raise InventoryError(f"Symlinks are not allowed in intake packages: {path}")
 
 
 def _classify_file(relative: Path) -> str:
@@ -67,9 +78,13 @@ def _links(text: str) -> List[str]:
 
 
 def build_inventory(intake: Path) -> Dict[str, Any]:
+    intake = Path(intake)
+    if intake.is_symlink():
+        raise InventoryError(f"Symlinks are not allowed in intake packages: {intake}")
     intake = intake.resolve()
     if not intake.is_dir():
         raise InventoryError(f"Intake directory does not exist: {intake}")
+    _reject_symlinks(intake)
 
     skill_files = sorted(intake.rglob("SKILL.md"))
     skill_dirs = {path.parent.resolve() for path in skill_files}
@@ -178,11 +193,23 @@ def render_submitted_vs_returned(inventory: Dict[str, Any], library: Optional[Pa
     return "\n".join(lines) + "\n"
 
 
+def _validate_output_dir(intake: Path, output_dir: Path) -> Path:
+    intake = intake.resolve()
+    output_dir = output_dir.resolve()
+    if output_dir == intake or intake in output_dir.parents:
+        raise InventoryError("Output directory must be outside the intake tree")
+    for name in ("intake-inventory.json", "submitted-vs-returned.txt"):
+        if (output_dir / name).is_symlink():
+            raise InventoryError(f"Refusing to write through symlinked output file: {output_dir / name}")
+    return output_dir
+
+
 def write_inventory_artifacts(
     intake: Path,
     output_dir: Path,
     library: Optional[Path] = None,
 ) -> Tuple[Dict[str, Any], str]:
+    output_dir = _validate_output_dir(intake, output_dir)
     inventory = build_inventory(intake)
     mapping = render_submitted_vs_returned(inventory, library)
     output_dir.mkdir(parents=True, exist_ok=True)
