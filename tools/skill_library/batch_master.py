@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -30,7 +31,14 @@ def write_reference(source: Path, destination: Path, entry: Dict[str, Any]) -> N
     destination.write_text(f"{provenance}\n\n{body.strip()}\n", encoding="utf-8")
 
 
-def write_master(entries: List[Dict[str, Any]], intake: Path, destination: Path, domain: str, library: Path) -> Dict[str, Any]:
+def write_master(
+    entries: List[Dict[str, Any]],
+    intake: Path,
+    destination: Path,
+    domain: str,
+    library: Path,
+    reference_entries: List[Dict[str, Any]],
+) -> Dict[str, Any]:
     sources: List[Tuple[Path, Dict[str, str], str]] = []
     for entry in entries:
         source = intake / entry["source"]
@@ -41,7 +49,7 @@ def write_master(entries: List[Dict[str, Any]], intake: Path, destination: Path,
     master_name = destination.parent.name
     relative_destination = destination.relative_to(library)
     category = relative_destination.parts[0]
-    subcategory = "/".join(relative_destination.parts[1:-1])
+    subcategory = "/".join(relative_destination.parts[1:-2])
     description = primary_frontmatter.get("description") or f"Consolidated {domain} skill router."
     metadata = {
         "role": "workflow",
@@ -73,6 +81,14 @@ def write_master(entries: List[Dict[str, Any]], intake: Path, destination: Path,
         seen.add(body_hash)
         name = source_frontmatter.get("name") or source.parent.name
         sections.append(f"## Consolidated Source: {name}\n\n{body.strip()}")
+    if reference_entries:
+        reference_lines = ["## Bundled references", ""]
+        for entry in sorted(reference_entries, key=lambda item: item["destination"]):
+            target = library / entry["destination"]
+            link = Path(os.path.relpath(target, destination.parent)).as_posix()
+            label = Path(link).stem.replace("-", " ").title()
+            reference_lines.append(f"- [{label}]({link})")
+        sections.append("\n".join(reference_lines))
     provenance = ["## Source provenance", ""]
     provenance.extend(f"- `{entry['source']}` ({entry['sha256']})" for entry in entries)
     sections.append("\n".join(provenance))

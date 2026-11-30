@@ -44,7 +44,7 @@ def _keep_standalone(entry: Dict[str, Any], intake: Path, destination: Path, lib
         "description": frontmatter.get("description", ""),
         "role": "capability",
         "category": relative_destination.parts[0],
-        "subcategory": "/".join(relative_destination.parts[1:-1]),
+        "subcategory": "/".join(relative_destination.parts[1:-2]),
         "source": str(source),
         "canonical_path": relative_destination.parent.as_posix(),
     }
@@ -81,7 +81,12 @@ def materialize_source_map(plan: Dict[str, Any], intake: Path, library: Path) ->
     for destination_value, entries in sorted(merge_groups.items()):
         destination = safe_destination(library, destination_value)
         domain = _cluster_domain(plan, entries[0]["source_skill"])
-        manifest_entries.append(write_master(entries, intake, destination, domain, library))
+        reference_prefix = Path(destination_value).parent.as_posix() + "/references/"
+        reference_entries = [
+            entry for entry in plan["source_map"]
+            if entry["destination"].startswith(reference_prefix)
+        ]
+        manifest_entries.append(write_master(entries, intake, destination, domain, library, reference_entries))
         stats["MASTERS_WRITTEN"] += 1
 
     reconciliation = {
