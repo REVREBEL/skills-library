@@ -105,12 +105,17 @@ def build_inventory(intake: Path) -> Dict[str, Any]:
         owner = max(owners, key=lambda parent: len(parent.parts)) if owners else None
         kind = _classify_file(relative)
         by_kind[kind] = by_kind.get(kind, 0) + 1
+        source_skill = (
+            owner.relative_to(intake).as_posix()
+            if owner
+            else (relative.parts[0] if len(relative.parts) > 1 else ".")
+        )
         record: Dict[str, Any] = {
             "path": relative.as_posix(),
             "sha256": _sha256(path),
             "size": path.stat().st_size,
             "kind": kind,
-            "source_skill": owner.relative_to(intake).as_posix() if owner else None,
+            "source_skill": source_skill,
         }
 
         if kind == "skill":
@@ -193,15 +198,19 @@ def render_submitted_vs_returned(inventory: Dict[str, Any], library: Optional[Pa
     return "\n".join(lines) + "\n"
 
 
-def _validate_output_dir(intake: Path, output_dir: Path) -> Path:
+def validate_output_dir(intake: Path, output_dir: Path, filenames: Tuple[str, ...] = ()) -> Path:
     intake = intake.resolve()
     output_dir = output_dir.resolve()
     if output_dir == intake or intake in output_dir.parents:
         raise InventoryError("Output directory must be outside the intake tree")
-    for name in ("intake-inventory.json", "submitted-vs-returned.txt"):
+    for name in ("intake-inventory.json", "submitted-vs-returned.txt", *filenames):
         if (output_dir / name).is_symlink():
             raise InventoryError(f"Refusing to write through symlinked output file: {output_dir / name}")
     return output_dir
+
+
+def _validate_output_dir(intake: Path, output_dir: Path) -> Path:
+    return validate_output_dir(intake, output_dir)
 
 
 def write_inventory_artifacts(
